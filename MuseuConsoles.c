@@ -460,12 +460,13 @@ static void PS1Cilindro(GLfloat cx, GLfloat y, GLfloat cz,
     glPopMatrix();
 }
 
-// PlayStation 1 (SCPH-1001) montado com blocos, cilindros e esferas.
-// Frente do console voltada para +Z.
+// PlayStation 1 (SCPH-1001) montado com blocos, cilindros e esferas (mm).
+// Frente do console voltada para +Z. Corpo 270 x ~62 x 188.
 void DesenhaPS1(GLfloat x, GLfloat yTopoPilastra, GLfloat z) {
     const GLfloat escala = SUPORTE_LARGURA / 270.0f;
-    const GLfloat yBase = 8.0f;   // altura dos pés
-    const GLfloat yTopo = yBase + 40.0f;
+    const GLfloat yBase = 6.0f;           // altura dos pés
+    const GLfloat yCorpo = yBase + 34.0f; // topo do corpo inferior
+    const GLfloat yDeck = yCorpo + 10.0f; // topo do deck superior
     int i;
 
     // Suporte da pilastra
@@ -482,57 +483,183 @@ void DesenhaPS1(GLfloat x, GLfloat yTopoPilastra, GLfloat z) {
 
         // Pés (cilindros)
         for (i = 0; i < 4; i++) {
-            PS1Cilindro((i & 1) ? 110.0f : -110.0f, 0.0f, (i & 2) ? 70.0f : -70.0f,
+            PS1Cilindro((i & 1) ? 115.0f : -115.0f, 0.0f, (i & 2) ? 72.0f : -72.0f,
                         9.0f, yBase, 0.15f, 0.15f, 0.17f);
         }
 
-        // Corpo principal cinza
-        PS1Bloco(0.0f, yBase, 0.0f, 270.0f, 40.0f, 188.0f, 0.66f, 0.66f, 0.68f);
+        // Corpo inferior, friso escuro e deck superior
+        PS1Bloco(0.0f, yBase, 0.0f, 270.0f, 34.0f, 188.0f, 0.66f, 0.66f, 0.68f);
+        PS1Bloco(0.0f, yBase + 22.0f, 0.0f, 272.0f, 2.5f, 190.0f, 0.36f, 0.36f, 0.38f);
+        PS1Bloco(0.0f, yCorpo, 0.0f, 270.0f, 10.0f, 188.0f, 0.72f, 0.72f, 0.74f);
 
-        // Friso escuro na junção do corpo
-        PS1Bloco(0.0f, yBase + 24.0f, 0.0f, 272.0f, 3.0f, 190.0f, 0.38f, 0.38f, 0.40f);
-
-        // Região elevada da tampa do CD (lado esquerdo)
-        PS1Bloco(-45.0f, yTopo, 0.0f, 175.0f, 6.0f, 188.0f, 0.70f, 0.70f, 0.72f);
-
-        // Tampa circular: base cilíndrica + domo (esfera achatada) + eixo central
-        PS1Cilindro(-45.0f, yTopo + 6.0f, 0.0f, 70.0f, 6.0f, 0.60f, 0.60f, 0.63f);
+        // Tampa do CD: cilindro grande, anel escuro, domo achatado e eixo central
+        PS1Cilindro(-55.0f, yDeck, 0.0f, 80.0f, 6.0f, 0.70f, 0.70f, 0.72f);
+        PS1Cilindro(-55.0f, yDeck + 6.0f, 0.0f, 76.0f, 1.0f, 0.40f, 0.40f, 0.42f);
         glPushMatrix();
-            glTranslatef(-45.0f, yTopo + 12.0f, 0.0f);
-            glScalef(1.0f, 0.12f, 1.0f);
-            glColor3f(0.72f, 0.72f, 0.75f);
-            glutSolidSphere(66.0f, 28, 14);
+            glTranslatef(-55.0f, yDeck + 7.0f, 0.0f);
+            glScalef(1.0f, 0.10f, 1.0f);
+            glColor3f(0.74f, 0.74f, 0.77f);
+            glutSolidSphere(72.0f, 32, 14);
         glPopMatrix();
-        PS1Cilindro(-45.0f, yTopo + 17.0f, 0.0f, 9.0f, 4.0f, 0.25f, 0.25f, 0.28f);
+        PS1Cilindro(-55.0f, yDeck + 12.0f, 0.0f, 12.0f, 3.0f, 0.30f, 0.30f, 0.33f);
+        PS1Cilindro(-55.0f, yDeck + 15.0f, 0.0f, 5.0f, 2.0f, 0.60f, 0.60f, 0.63f);
 
-        // Lado direito: placa dos botões
-        PS1Bloco(95.0f, yTopo, 0.0f, 80.0f, 2.0f, 188.0f, 0.58f, 0.58f, 0.60f);
+        // Botões superiores em linha na frente-direita: Open, Reset, Power
+        PS1Bloco( 55.0f, yDeck, 60.0f, 32.0f, 7.0f, 26.0f, 0.55f, 0.55f, 0.58f);  // Open
+        PS1Bloco( 92.0f, yDeck, 60.0f, 28.0f, 7.0f, 26.0f, 0.58f, 0.58f, 0.60f);  // Reset
+        PS1Bloco(124.0f - 6.0f, yDeck, 60.0f, 20.0f, 7.0f, 26.0f, 0.50f, 0.50f, 0.53f);  // Power
 
-        // Botões superiores (Open, Reset, Power)
-        PS1Bloco(88.0f, yTopo + 2.0f, 62.0f, 38.0f, 7.0f, 18.0f, 0.50f, 0.50f, 0.53f);  // Open
-        PS1Bloco(88.0f, yTopo + 2.0f, 30.0f, 38.0f, 7.0f, 18.0f, 0.50f, 0.50f, 0.53f);  // Reset
-        PS1Bloco(88.0f, yTopo + 2.0f, -2.0f, 38.0f, 7.0f, 18.0f, 0.50f, 0.50f, 0.53f);  // Power
-
-        // LED verde (esfera) e sensor
+        // LED verde de energia (esfera) atrás do botão Power
         glPushMatrix();
-            glTranslatef(112.0f, yTopo + 3.0f, -40.0f);
+            glTranslatef(118.0f, yDeck + 1.0f, 34.0f);
             glColor3f(0.1f, 0.9f, 0.2f);
-            glutSolidSphere(5.0f, 12, 12);
+            glutSolidSphere(4.5f, 12, 12);
         glPopMatrix();
 
-        // Frente: 2 portas de controle e 2 slots de memory card
-        for (i = 0; i < 2; i++) {
-            GLfloat px = 20.0f + i * 62.0f;
-            PS1Bloco(px, yBase + 6.0f, 94.0f, 48.0f, 16.0f, 3.0f, 0.12f, 0.12f, 0.14f);   // controle
-            PS1Bloco(px, yBase + 9.0f, 95.0f, 34.0f, 6.0f, 2.0f, 0.03f, 0.03f, 0.04f);
-        }
-        for (i = 0; i < 2; i++) {
-            PS1Bloco(-95.0f + i * 55.0f, yBase + 8.0f, 94.0f, 44.0f, 8.0f, 3.0f, 0.12f, 0.12f, 0.14f); // memory card
+        // Frestas de ventilação na lateral direita
+        for (i = 0; i < 6; i++) {
+            PS1Bloco(135.0f, yBase + 8.0f, -50.0f + i * 20.0f, 2.0f, 14.0f, 6.0f, 0.18f, 0.18f, 0.20f);
         }
 
-        // Grade de ventilação traseira
+        // Frente: 2 slots de memory card (alto) e 2 portas de controle (baixo)
+        for (i = 0; i < 2; i++) {
+            PS1Bloco(-95.0f + i * 62.0f, yBase + 22.0f, 94.0f, 48.0f, 9.0f, 3.0f, 0.12f, 0.12f, 0.14f);
+            PS1Bloco(-95.0f + i * 62.0f, yBase + 24.0f, 95.0f, 36.0f, 3.0f, 1.5f, 0.03f, 0.03f, 0.04f);
+            PS1Bloco(-95.0f + i * 62.0f, yBase + 4.0f, 94.0f, 48.0f, 15.0f, 3.0f, 0.12f, 0.12f, 0.14f);
+            PS1Bloco(-95.0f + i * 62.0f, yBase + 6.0f, 95.0f, 38.0f, 9.0f, 1.5f, 0.03f, 0.03f, 0.04f);
+        }
+
+        // Traseira: grade de ventilação
         for (i = 0; i < 5; i++) {
             PS1Bloco(-80.0f + i * 40.0f, yBase + 12.0f, -94.0f, 24.0f, 14.0f, 2.0f, 0.15f, 0.15f, 0.17f);
+        }
+    glPopMatrix();
+}
+
+// Game Boy Advance montado com blocos, cilindros e esferas (unidades em mm).
+// Deitado sobre o suporte, com a tela voltada para cima e a frente em +Z.
+void DesenhaGBA(GLfloat x, GLfloat yTopoPilastra, GLfloat z) {
+    const GLfloat escala = (SUPORTE_LARGURA + 2.0f) / 144.0f;
+    const GLfloat yT = 24.0f;   // altura da face superior
+    int i;
+
+    // Suporte da pilastra
+    glPushMatrix();
+        glTranslatef(x, yTopoPilastra, z);
+        glColor3f(0.30f, 0.30f, 0.34f);
+        DesenhaParalelepipedo(SUPORTE_LARGURA + 2.0f, SUPORTE_ALTURA, SUPORTE_LARGURA);
+    glPopMatrix();
+
+    glPushMatrix();
+        glTranslatef(x, yTopoPilastra + SUPORTE_ALTURA, z);
+        glRotatef(rotacaoBules, 0.0f, 1.0f, 0.0f);
+        glScalef(escala, escala, escala);
+        glTranslatef(0.0f, 0.0f, 5.0f);   // centraliza o cartucho traseiro no eixo de giro
+
+        // Corpo roxo, com empunhaduras arredondadas (cilindros) nas laterais
+        PS1Bloco(0.0f, 0.0f, 0.0f, 144.0f, yT, 82.0f, 0.36f, 0.26f, 0.66f);
+        PS1Cilindro(-72.0f, 0.0f, 0.0f, 12.0f, yT, 0.36f, 0.26f, 0.66f);
+        PS1Cilindro( 72.0f, 0.0f, 0.0f, 12.0f, yT, 0.36f, 0.26f, 0.66f);
+
+        // Moldura escura e tela
+        PS1Bloco(0.0f, yT, -2.0f, 86.0f, 1.5f, 56.0f, 0.12f, 0.12f, 0.15f);
+        PS1Bloco(0.0f, yT + 1.5f, -2.0f, 60.0f, 0.5f, 40.0f, 0.55f, 0.72f, 0.50f);
+
+        // D-pad (cruz de dois blocos + cilindro central)
+        PS1Bloco(-58.0f, yT, 10.0f, 28.0f, 3.0f, 9.0f, 0.15f, 0.15f, 0.18f);
+        PS1Bloco(-58.0f, yT, 10.0f, 9.0f, 3.0f, 28.0f, 0.15f, 0.15f, 0.18f);
+        PS1Cilindro(-58.0f, yT + 3.0f, 10.0f, 3.0f, 0.5f, 0.08f, 0.08f, 0.10f);
+
+        // Botões A e B (cilindros)
+        PS1Cilindro(62.0f, yT, 0.0f, 7.0f, 3.0f, 0.75f, 0.75f, 0.80f);
+        PS1Cilindro(46.0f, yT, 12.0f, 7.0f, 3.0f, 0.75f, 0.75f, 0.80f);
+
+        // Start e Select
+        PS1Bloco(-20.0f, yT, 34.0f, 14.0f, 1.5f, 5.0f, 0.15f, 0.15f, 0.18f);
+        PS1Bloco(  4.0f, yT, 34.0f, 14.0f, 1.5f, 5.0f, 0.15f, 0.15f, 0.18f);
+
+        // Alto-falante (frestas)
+        for (i = 0; i < 4; i++) {
+            PS1Bloco(70.0f + i * 0.0f, yT, 26.0f + i * 5.0f - 5.0f, 14.0f, 0.8f, 1.5f, 0.15f, 0.12f, 0.35f);
+        }
+
+        // LED de energia (esfera vermelha)
+        glPushMatrix();
+            glTranslatef(-44.0f, yT + 0.5f, -22.0f);
+            glColor3f(0.95f, 0.1f, 0.1f);
+            glutSolidSphere(2.5f, 10, 10);
+        glPopMatrix();
+
+        // Botões de ombro L e R na borda de trás
+        PS1Bloco(-56.0f, 4.0f, -43.0f, 30.0f, 14.0f, 4.0f, 0.28f, 0.20f, 0.55f);
+        PS1Bloco( 56.0f, 4.0f, -43.0f, 30.0f, 14.0f, 4.0f, 0.28f, 0.20f, 0.55f);
+
+        // Cartucho encaixado atrás
+        PS1Bloco(0.0f, 4.0f, -47.0f, 50.0f, 16.0f, 8.0f, 0.55f, 0.55f, 0.58f);
+    glPopMatrix();
+}
+
+// Super Nintendo montado com blocos, cilindros e esferas (unidades em mm).
+// Frente do console voltada para +Z.
+void DesenhaSNES(GLfloat x, GLfloat yTopoPilastra, GLfloat z) {
+    const GLfloat escala = (SUPORTE_LARGURA + 2.0f) / 220.0f;
+    const GLfloat yBase = 6.0f;
+    const GLfloat yT = yBase + 38.0f;   // face superior
+    int i;
+
+    // Suporte da pilastra
+    glPushMatrix();
+        glTranslatef(x, yTopoPilastra, z);
+        glColor3f(0.30f, 0.30f, 0.34f);
+        DesenhaParalelepipedo(SUPORTE_LARGURA + 2.0f, SUPORTE_ALTURA, SUPORTE_LARGURA);
+    glPopMatrix();
+
+    glPushMatrix();
+        glTranslatef(x, yTopoPilastra + SUPORTE_ALTURA, z);
+        glRotatef(rotacaoBules, 0.0f, 1.0f, 0.0f);
+        glScalef(escala, escala, escala);
+
+        // Pés (cilindros)
+        for (i = 0; i < 4; i++) {
+            PS1Cilindro((i & 1) ? 90.0f : -90.0f, 0.0f, (i & 2) ? 65.0f : -65.0f,
+                        8.0f, yBase, 0.15f, 0.15f, 0.17f);
+        }
+
+        // Corpo cinza claro e friso escuro
+        PS1Bloco(0.0f, yBase, 0.0f, 220.0f, 38.0f, 180.0f, 0.78f, 0.78f, 0.80f);
+        PS1Bloco(0.0f, yBase + 8.0f, 0.0f, 222.0f, 3.0f, 182.0f, 0.45f, 0.45f, 0.48f);
+
+        // Baia do cartucho: bloco escuro no centro e rebaixo
+        PS1Bloco(0.0f, yT, -25.0f, 100.0f, 8.0f, 90.0f, 0.62f, 0.62f, 0.65f);
+        PS1Bloco(0.0f, yT + 8.0f, -25.0f, 84.0f, 1.0f, 70.0f, 0.12f, 0.12f, 0.14f);
+
+        // Cartucho encaixado e etiqueta
+        PS1Bloco(0.0f, yT + 8.0f, -38.0f, 74.0f, 30.0f, 12.0f, 0.50f, 0.50f, 0.53f);
+        PS1Bloco(0.0f, yT + 16.0f, -31.5f, 50.0f, 12.0f, 1.0f, 0.80f, 0.20f, 0.20f);
+
+        // Botões superiores: Power (deslizante), Reset e Eject
+        PS1Bloco(-80.0f, yT, 55.0f, 34.0f, 5.0f, 22.0f, 0.35f, 0.35f, 0.40f);
+        PS1Bloco(-80.0f, yT + 5.0f, 55.0f, 14.0f, 3.0f, 14.0f, 0.20f, 0.20f, 0.23f);
+        PS1Bloco(-30.0f, yT, 55.0f, 30.0f, 5.0f, 22.0f, 0.55f, 0.55f, 0.58f);
+        PS1Bloco( 30.0f, yT, 55.0f, 30.0f, 5.0f, 22.0f, 0.55f, 0.55f, 0.58f);
+
+        // LED vermelho (esfera)
+        glPushMatrix();
+            glTranslatef(-80.0f, yT + 1.0f, 28.0f);
+            glColor3f(0.95f, 0.1f, 0.1f);
+            glutSolidSphere(4.0f, 10, 10);
+        glPopMatrix();
+
+        // Quatro botões coloridos em losango (cilindros)
+        PS1Cilindro(85.0f, yT, 62.0f, 7.0f, 3.0f, 0.85f, 0.15f, 0.15f);
+        PS1Cilindro(70.0f, yT, 47.0f, 7.0f, 3.0f, 0.95f, 0.80f, 0.15f);
+        PS1Cilindro(100.0f, yT, 47.0f, 7.0f, 3.0f, 0.15f, 0.30f, 0.85f);
+        PS1Cilindro(85.0f, yT, 32.0f, 7.0f, 3.0f, 0.15f, 0.70f, 0.25f);
+
+        // Frente: duas portas de controle
+        for (i = 0; i < 2; i++) {
+            PS1Bloco(-45.0f + i * 90.0f, yBase + 8.0f, 90.0f, 54.0f, 20.0f, 3.0f, 0.12f, 0.12f, 0.14f);
+            PS1Bloco(-45.0f + i * 90.0f, yBase + 12.0f, 91.0f, 40.0f, 10.0f, 2.0f, 0.03f, 0.03f, 0.04f);
         }
     glPopMatrix();
 }
@@ -540,11 +667,6 @@ void DesenhaPS1(GLfloat x, GLfloat yTopoPilastra, GLfloat z) {
 void DesenhaCena(void) {
     GLfloat posX[3] = {-80.0f, 0.0f, 80.0f};
     GLfloat posZ = -35.0f;
-    GLfloat coresBules[3][3] = {
-        {0.80f, 0.25f, 0.20f},  // Bule esquerdo
-        {0.20f, 0.55f, 0.75f},  // Bule central
-        {0.82f, 0.65f, 0.22f}   // Bule direito
-    };
     int i;
 
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -562,9 +684,10 @@ void DesenhaCena(void) {
         DesenhaPilastra(posX[i], posZ);
         if (i == 0) {
             DesenhaPS1(posX[i], PILASTRA_ALTURA_TOTAL, posZ);
+        } else if (i == 1) {
+            DesenhaGBA(posX[i], PILASTRA_ALTURA_TOTAL, posZ);
         } else {
-            DesenhaBule(posX[i], PILASTRA_ALTURA_TOTAL, posZ,
-                        coresBules[i][0], coresBules[i][1], coresBules[i][2]);
+            DesenhaSNES(posX[i], PILASTRA_ALTURA_TOTAL, posZ);
         }
     }
     DefineEstadoSpots(0);
@@ -573,6 +696,15 @@ void DesenhaCena(void) {
     }
 
     glutSwapBuffers();
+}
+
+// Animação: gira os consoles continuamente (~60 quadros/s)
+void AnimaConsoles(int valor) {
+    (void)valor;
+    rotacaoBules += 1.0f;
+    if (rotacaoBules >= 360.0f) rotacaoBules -= 360.0f;
+    glutPostRedisplay();
+    glutTimerFunc(16, AnimaConsoles, 0);
 }
 
 void GerenciaTeclado(unsigned char key, int x, int y) {
@@ -646,6 +778,7 @@ int main(int argc, char** argv) {
     glutDisplayFunc(DesenhaCena);
     glutReshapeFunc(Redimensiona);
     glutKeyboardFunc(GerenciaTeclado);
+    glutTimerFunc(16, AnimaConsoles, 0);
     glutSpecialFunc(teclasEspeciais);
 
     Inicializa();
