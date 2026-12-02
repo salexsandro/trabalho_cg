@@ -87,6 +87,18 @@ static int tempoUltimoUpdateMs = 0;
 static int mouseArrastando = 0;
 static int mouseUltX = 0, mouseUltY = 0;
 
+// Estados exigidos pelo enunciado (projeção, sombreamento, iluminação e animação)
+static int modoProjecao = 0;     // 0 = Perspectiva (P), 1 = Ortográfica (O)
+static int modoSmooth = 1;       // 1 = Smooth Shading (G), 0 = Flat Shading (F)
+static int iluminacaoAtiva = 1;  // 1 = Ligada, 0 = Desligada (L)
+static int animacaoAtiva = 1;    // 1 = Ativa, 0 = Pausada (Espaço)
+
+void DefineMaterial(GLfloat specR, GLfloat specG, GLfloat specB, GLint shininess) {
+    GLfloat spec[] = {specR, specG, specB, 1.0f};
+    glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, spec);
+    glMateriali(GL_FRONT_AND_BACK, GL_SHININESS, shininess);
+}
+
 // iluminação básica e luzes spot das pilastras
 void ConfiguraIluminacao(void) {
     GLfloat luzAmbienteGlobal[] = {0.28f, 0.28f, 0.30f, 1.0f};
@@ -148,6 +160,11 @@ void CalculaDirecaoCamera(GLdouble *dx, GLdouble *dy, GLdouble *dz) {
 void Inicializa(void) {
     glClearColor(0.12f, 0.12f, 0.15f, 1.0f);
     glEnable(GL_DEPTH_TEST);
+
+    modoProjecao = 0;
+    modoSmooth = 1;
+    iluminacaoAtiva = 1;
+    animacaoAtiva = 1;
     glShadeModel(GL_SMOOTH);
 
     ConfiguraIluminacao();
@@ -176,7 +193,13 @@ void PosicionaObservador(void) {
 void EspecificaParametrosVisualizacao(void) {
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    gluPerspective(camFov, fAspect, 1.0, 1500.0);
+    if (modoProjecao == 0) {
+        gluPerspective(camFov, fAspect, 1.0, 1500.0);
+    } else {
+        GLdouble meiaAltura = 135.0 * (camFov / 45.0);
+        GLdouble meiaLargura = meiaAltura * fAspect;
+        glOrtho(-meiaLargura, meiaLargura, -meiaAltura, meiaAltura, -1000.0, 1500.0);
+    }
     PosicionaObservador();
 }
 
@@ -256,7 +279,7 @@ void DesenhaTitulo(const char *texto, GLfloat y, GLfloat z, GLfloat escala) {
         }
 
         glLineWidth(1.0f);
-        glEnable(GL_LIGHTING);
+        if (iluminacaoAtiva) glEnable(GL_LIGHTING);
     glPopMatrix();
 }
 
@@ -265,6 +288,9 @@ void DesenhaSala(void) {
     GLfloat h = SALA_ALTURA;
     GLfloat zf = SALA_Z_FUNDO;
     GLfloat zp = SALA_Z_FRENTE;
+
+    // Material fosco para piso, paredes e teto
+    DefineMaterial(0.10f, 0.10f, 0.10f, 8);
 
     glBegin(GL_QUADS);
         // Chao
@@ -275,13 +301,15 @@ void DesenhaSala(void) {
         glVertex3f( x, 0.0f, zf);
         glVertex3f(-x, 0.0f, zf);
 
-        // Teto
-        glColor3f(0.92f, 0.92f, 0.90f);
-        glNormal3f(0.0f, -1.0f, 0.0f);
-        glVertex3f(-x, h, zf);
-        glVertex3f( x, h, zf);
-        glVertex3f( x, h, zp);
-        glVertex3f(-x, h, zp);
+        // Teto (oculto na projeção ortográfica para não obstruir o topo da parede do fundo)
+        if (modoProjecao == 0) {
+            glColor3f(0.92f, 0.92f, 0.90f);
+            glNormal3f(0.0f, -1.0f, 0.0f);
+            glVertex3f(-x, h, zf);
+            glVertex3f( x, h, zf);
+            glVertex3f( x, h, zp);
+            glVertex3f(-x, h, zp);
+        }
 
         // Parede central
         glColor3f(0.76f, 0.74f, 0.69f);
@@ -327,7 +355,7 @@ void DesenhaSala(void) {
 
     glEnd();
     glLineWidth(1.0f);
-    glEnable(GL_LIGHTING);
+    if (iluminacaoAtiva) glEnable(GL_LIGHTING);
 
     // Título na parede central
     DesenhaTitulo("Museu dos consoles", 125.0f, zf + 1.0f, 0.13f);
@@ -439,11 +467,14 @@ void DesenhaFeixesSpot(GLfloat x, GLfloat yTopo, GLfloat z) {
 
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
-    glEnable(GL_LIGHTING);
+    if (iluminacaoAtiva) glEnable(GL_LIGHTING);
 }
 
 // desenha uma pilastra (base + coluna + 4 bases luminosas spot)
 void DesenhaPilastra(GLfloat x, GLfloat z) {
+    // Material de pedra/mármore para o pedestal
+    DefineMaterial(0.40f, 0.40f, 0.42f, 32);
+
     glPushMatrix();
         glTranslatef(x, 0.0f, z);
 
@@ -485,9 +516,13 @@ void LiberaModelosConsoles(void) {
 void DesenhaSuporteConsole(GLfloat x, GLfloat yTopoPilastra, GLfloat z) {
     glPushMatrix();
         glTranslatef(x, yTopoPilastra, z);
+        // Base escura acetinada do suporte
+        DefineMaterial(0.35f, 0.35f, 0.38f, 36);
         glColor3f(0.28f, 0.28f, 0.32f);
         DesenhaParalelepipedo(SUPORTE_LARGURA, SUPORTE_ALTURA, SUPORTE_LARGURA);
         glTranslatef(0.0f, SUPORTE_ALTURA, 0.0f);
+        // Topo metálico dourado de alto brilho
+        DefineMaterial(0.85f, 0.78f, 0.55f, 96);
         glColor3f(0.58f, 0.52f, 0.34f);
         DesenhaParalelepipedo(SUPORTE_TOPO_LARGURA, SUPORTE_TOPO_ALTURA, SUPORTE_TOPO_LARGURA);
     glPopMatrix();
@@ -500,6 +535,9 @@ void DesenhaConsoleGLTF(const GltfModel *modelo, GLfloat x, GLfloat yTopoPilastr
     DesenhaSuporteConsole(x, yTopoPilastra, z);
 
     if (!modelo || !modelo->loaded) return;
+
+    // Material plástico polido/acetinado para os consoles
+    DefineMaterial(0.65f, 0.65f, 0.68f, 64);
 
     sizeX = modelo->bbox_max[0] - modelo->bbox_min[0];
     sizeY = modelo->bbox_max[1] - modelo->bbox_min[1];
@@ -541,12 +579,18 @@ void AtualizaFPS(void) {
 }
 
 void DesenhaHUDFPS(void) {
-    char texto[32];
+    char texto[128];
     const char *c;
     GLfloat x = 14.0f;
-    GLfloat y = (GLfloat)janelaAltura - 28.0f;
+    GLfloat y = (GLfloat)janelaAltura - 26.0f;
 
-    snprintf(texto, sizeof(texto), "FPS: %.1f", fpsAtual);
+    snprintf(texto, sizeof(texto),
+             "FPS: %.1f | Proj: %s | Shade: %s | Luz: %s | Anim: %s",
+             fpsAtual,
+             modoProjecao == 0 ? "Persp" : "Orto",
+             modoSmooth ? "Smooth" : "Flat",
+             iluminacaoAtiva ? "ON" : "OFF",
+             animacaoAtiva ? "ON" : "OFF");
 
     glMatrixMode(GL_PROJECTION);
     glPushMatrix();
@@ -561,26 +605,26 @@ void DesenhaHUDFPS(void) {
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_TEXTURE_2D);
 
-    // Fundo translúcido atrás do contador
+    // Fundo translúcido atrás do HUD
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glColor4f(0.05f, 0.06f, 0.09f, 0.72f);
     glBegin(GL_QUADS);
-        glVertex2f(x - 8.0f,  y - 8.0f);
-        glVertex2f(x + 96.0f, y - 8.0f);
-        glVertex2f(x + 96.0f, y + 20.0f);
-        glVertex2f(x - 8.0f,  y + 20.0f);
+        glVertex2f(x - 8.0f,   y - 8.0f);
+        glVertex2f(x + 415.0f, y - 8.0f);
+        glVertex2f(x + 415.0f, y + 18.0f);
+        glVertex2f(x - 8.0f,   y + 18.0f);
     glEnd();
     glDisable(GL_BLEND);
 
     glColor3f(0.95f, 0.96f, 0.72f);
     glRasterPos2f(x, y);
     for (c = texto; *c != '\0'; c++) {
-        glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, *c);
+        glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12, *c);
     }
 
     glEnable(GL_DEPTH_TEST);
-    glEnable(GL_LIGHTING);
+    if (iluminacaoAtiva) glEnable(GL_LIGHTING);
 
     glPopMatrix();
     glMatrixMode(GL_PROJECTION);
@@ -596,21 +640,30 @@ void DesenhaCena(void) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     PosicionaObservador();
 
-    GLfloat posicaoLuz[] = {0.0f, 130.0f, 110.0f, 1.0f};
-    glLightfv(GL_LIGHT0, GL_POSITION, posicaoLuz);
+    if (iluminacaoAtiva) {
+        GLfloat posicaoLuz[] = {0.0f, 130.0f, 110.0f, 1.0f};
+        glEnable(GL_LIGHTING);
+        glLightfv(GL_LIGHT0, GL_POSITION, posicaoLuz);
+    } else {
+        glDisable(GL_LIGHTING);
+    }
 
     DesenhaSala();
     DefineEstadoSpots(0);
 
-    DefineEstadoSpots(1);
+    DefineEstadoSpots(iluminacaoAtiva);
     for (i = 0; i < NUM_CONSOLES; i++) {
-        PosicionaSpotsPilastra(posX[i], PILASTRA_ALTURA_TOTAL, posZ);
+        if (iluminacaoAtiva) {
+            PosicionaSpotsPilastra(posX[i], PILASTRA_ALTURA_TOTAL, posZ);
+        }
         DesenhaPilastra(posX[i], posZ);
         DesenhaConsoleGLTF(&modelosConsoles[i], posX[i], PILASTRA_ALTURA_TOTAL, posZ);
     }
     DefineEstadoSpots(0);
-    for (i = 0; i < NUM_CONSOLES; i++) {
-        DesenhaFeixesSpot(posX[i], PILASTRA_ALTURA_TOTAL, posZ);
+    if (iluminacaoAtiva) {
+        for (i = 0; i < NUM_CONSOLES; i++) {
+            DesenhaFeixesSpot(posX[i], PILASTRA_ALTURA_TOTAL, posZ);
+        }
     }
 
     AtualizaFPS();
@@ -635,8 +688,10 @@ void AnimaConsoles(int valor) {
     if (dt > 0.1f) dt = 0.1f;
     tempoUltimoUpdateMs = agora;
 
-    rotacaoBules += 60.0f * dt;
-    if (rotacaoBules >= 360.0f) rotacaoBules -= 360.0f;
+    if (animacaoAtiva) {
+        rotacaoBules += 60.0f * dt;
+        if (rotacaoBules >= 360.0f) rotacaoBules -= 360.0f;
+    }
 
     glutPostRedisplay();
 
@@ -699,7 +754,6 @@ void GerenciaTeclado(unsigned char key, int x, int y) {
             break;
         case 'e':
         case 'E':
-        case ' ':
             obsY += passo;
             break;
         case 'q':
@@ -707,6 +761,33 @@ void GerenciaTeclado(unsigned char key, int x, int y) {
         case 'c':
         case 'C':
             obsY -= passo;
+            break;
+        case 'p':
+        case 'P':
+            modoProjecao = 0;
+            EspecificaParametrosVisualizacao();
+            break;
+        case 'o':
+        case 'O':
+            modoProjecao = 1;
+            EspecificaParametrosVisualizacao();
+            break;
+        case 'f':
+        case 'F':
+            modoSmooth = 0;
+            glShadeModel(GL_FLAT);
+            break;
+        case 'g':
+        case 'G':
+            modoSmooth = 1;
+            glShadeModel(GL_SMOOTH);
+            break;
+        case 'l':
+        case 'L':
+            iluminacaoAtiva = !iluminacaoAtiva;
+            break;
+        case ' ':
+            animacaoAtiva = !animacaoAtiva;
             break;
         case '+':
         case '=':
