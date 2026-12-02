@@ -1,0 +1,11 @@
+Model Information:
+* title:	Game Boy Retreat
+* source:	https://sketchfab.com/3d-models/game-boy-retreat-52d112ad4d3f4ab0a57ea21623836c6f
+* author:	ForkyForklift (https://sketchfab.com/ForkyForklift)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Game Boy Retreat" (https://sketchfab.com/3d-models/game-boy-retreat-52d112ad4d3f4ab0a57ea21623836c6f) by ForkyForklift (https://sketchfab.com/ForkyForklift) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

@@ -4,9 +4,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "gltf_loader.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
+#endif
+
+#ifndef GL_LIGHT_MODEL_COLOR_CONTROL
+#define GL_LIGHT_MODEL_COLOR_CONTROL 0x81F8
+#endif
+#ifndef GL_SEPARATE_SPECULAR_COLOR
+#define GL_SEPARATE_SPECULAR_COLOR 0x81FA
 #endif
 
 // Dimensões da sala
@@ -16,29 +24,40 @@
 #define SALA_Z_FRENTE     160.0f
 
 // Dimensões das pilastras
-#define BASE_LARGURA       44.0f
+#define BASE_LARGURA       60.0f
 #define BASE_ALTURA        14.0f
-#define BASE_PROFUNDIDADE  44.0f
+#define BASE_PROFUNDIDADE  60.0f
 
-#define COLUNA_LARGURA       32.0f
+#define COLUNA_LARGURA       48.0f
 #define COLUNA_ALTURA        58.0f
-#define COLUNA_PROFUNDIDADE  32.0f
+#define COLUNA_PROFUNDIDADE  48.0f
 
 #define PILASTRA_ALTURA_TOTAL (BASE_ALTURA + COLUNA_ALTURA)
-#define TAMANHO_BULE          8.5f
+#define TAMANHO_CONSOLE       25.0f
 
-// Pequeno suporte sob cada bule
-#define SUPORTE_LARGURA       16.0f
-#define SUPORTE_ALTURA         2.0f
-#define SUPORTE_TOPO_LARGURA  12.0f
-#define SUPORTE_TOPO_ALTURA    1.0f
+// Suporte central elevado sob cada console
+#define SUPORTE_LARGURA       14.0f
+#define SUPORTE_ALTURA        11.0f
+#define SUPORTE_TOPO_LARGURA   9.0f
+#define SUPORTE_TOPO_ALTURA    3.0f
 #define SUPORTE_ALTURA_TOTAL  (SUPORTE_ALTURA + SUPORTE_TOPO_ALTURA)
 
-#define SPOT_OFFSET        11.0f
-#define SPOT_BASE_LARGURA  3.8f
-#define SPOT_BASE_ALTURA   1.2f
-#define SPOT_LUZ_LARGURA   2.4f
-#define SPOT_LUZ_ALTURA    0.45f
+#define SPOT_OFFSET        19.0f
+#define SPOT_BASE_LARGURA  4.2f
+#define SPOT_BASE_ALTURA   1.4f
+#define SPOT_LUZ_LARGURA   2.6f
+#define SPOT_LUZ_ALTURA    0.5f
+
+#define NUM_CONSOLES 3
+
+static const char *CAMINHOS_CONSOLES[NUM_CONSOLES] = {
+    "models/playstation_one/scene.gltf",
+    "models/gameboy_advance/scene.gltf",
+    "models/nintendo_switch/scene.gltf"
+};
+
+static GltfModel modelosConsoles[NUM_CONSOLES];
+static int modelosCarregados = 0;
 
 static const GLfloat SPOT_CANTOS[4][2] = {
     {-SPOT_OFFSET, -SPOT_OFFSET},
@@ -48,9 +67,25 @@ static const GLfloat SPOT_CANTOS[4][2] = {
 };
 
 GLdouble obsX = 0.0, obsY = 100.0, obsZ = 240.0;
-GLdouble alvoX = 0.0, alvoY = 60.0, alvoZ = -35.0;
+GLdouble camYaw = -90.0;    // graus (0 = +X, -90 = -Z)
+GLdouble camPitch = -6.5;   // graus (limitado entre -85 e +85)
+GLdouble camFov = 45.0;     // zoom via FOV (15 a 90 graus)
 GLfloat fAspect = 800.0f / 600.0f;
 GLfloat rotacaoBules = 0.0f;
+
+#define TARGET_FPS 60.0
+#define FRAME_MS   (1000.0 / TARGET_FPS)
+
+static int janelaLargura = 800;
+static int janelaAltura = 600;
+static int quadrosContados = 0;
+static int tempoUltimoFPS = 0;
+static GLfloat fpsAtual = 0.0f;
+static double proximoQuadroMs = 0.0;
+static int tempoUltimoUpdateMs = 0;
+
+static int mouseArrastando = 0;
+static int mouseUltX = 0, mouseUltY = 0;
 
 // iluminação básica e luzes spot das pilastras
 void ConfiguraIluminacao(void) {
@@ -78,6 +113,8 @@ void ConfiguraIluminacao(void) {
     glMateriali(GL_FRONT_AND_BACK, GL_SHININESS, especMaterial);
 
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, luzAmbienteGlobal);
+    glLightModeli(GL_LIGHT_MODEL_TWO_SIDE, GL_TRUE);
+    glLightModeli(GL_LIGHT_MODEL_COLOR_CONTROL, GL_SEPARATE_SPECULAR_COLOR);
 
     glLightfv(GL_LIGHT0, GL_AMBIENT, luzAmbiente);
     glLightfv(GL_LIGHT0, GL_DIFFUSE, luzDifusa);
@@ -90,12 +127,22 @@ void ConfiguraIluminacao(void) {
         glLightfv(luz, GL_AMBIENT, spotAmbiente);
         glLightfv(luz, GL_DIFFUSE, spotDifusa);
         glLightfv(luz, GL_SPECULAR, spotEspecular);
-        glLightf(luz, GL_SPOT_CUTOFF, 65.0f);
-        glLightf(luz, GL_SPOT_EXPONENT, 3.0f);
+        glLightf(luz, GL_SPOT_CUTOFF, 30.0f);
+        glLightf(luz, GL_SPOT_EXPONENT, 12.0f);
         glLightf(luz, GL_CONSTANT_ATTENUATION, 1.0f);
-        glLightf(luz, GL_LINEAR_ATTENUATION, 0.004f);
-        glLightf(luz, GL_QUADRATIC_ATTENUATION, 0.0001f);
+        glLightf(luz, GL_LINEAR_ATTENUATION, 0.002f);
+        glLightf(luz, GL_QUADRATIC_ATTENUATION, 0.00003f);
     }
+}
+
+void EspecificaParametrosVisualizacao(void);
+
+void CalculaDirecaoCamera(GLdouble *dx, GLdouble *dy, GLdouble *dz) {
+    GLdouble radYaw = camYaw * M_PI / 180.0;
+    GLdouble radPitch = camPitch * M_PI / 180.0;
+    *dx = cos(radPitch) * cos(radYaw);
+    *dy = sin(radPitch);
+    *dz = cos(radPitch) * sin(radYaw);
 }
 
 void Inicializa(void) {
@@ -108,30 +155,36 @@ void Inicializa(void) {
     obsX = 0.0;
     obsY = 100.0;
     obsZ = 240.0;
-    alvoX = 0.0;
-    alvoY = 60.0;
-    alvoZ = -35.0;
+    camYaw = -90.0;
+    camPitch = -6.5;
+    camFov = 45.0;
     rotacaoBules = 0.0f;
+    EspecificaParametrosVisualizacao();
 }
 
 void PosicionaObservador(void) {
+    GLdouble dx, dy, dz;
+    CalculaDirecaoCamera(&dx, &dy, &dz);
+
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
     gluLookAt(obsX, obsY, obsZ,
-              alvoX, alvoY, alvoZ,
+              obsX + dx, obsY + dy, obsZ + dz,
               0.0, 1.0, 0.0);
 }
 
 void EspecificaParametrosVisualizacao(void) {
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    gluPerspective(45.0, fAspect, 1.0, 1000.0);
+    gluPerspective(camFov, fAspect, 1.0, 1500.0);
     PosicionaObservador();
 }
 
 void Redimensiona(int w, int h) {
     if (h == 0) h = 1;
 
+    janelaLargura = w;
+    janelaAltura = h;
     glViewport(0, 0, w, h);
     fAspect = (GLfloat)w / (GLfloat)h;
 
@@ -294,13 +347,15 @@ void DefineEstadoSpots(int ativo) {
 
 void PosicionaSpotsPilastra(GLfloat x, GLfloat yTopo, GLfloat z) {
     GLfloat yLuz = yTopo + SPOT_BASE_ALTURA + SPOT_LUZ_ALTURA;
+    GLfloat yAlvoBaseConsole = yTopo + SUPORTE_ALTURA_TOTAL;
+    GLfloat dy = yAlvoBaseConsole - yLuz;
     int i;
 
     for (i = 0; i < 4; i++) {
         GLfloat _x = SPOT_CANTOS[i][0];
         GLfloat _z = SPOT_CANTOS[i][1];
         GLfloat pos[] = {x + _x, yLuz, z + _z, 1.0f};
-        GLfloat dir[] = {-_x, 7.5f, -_z};
+        GLfloat dir[] = {-_x, dy, -_z};
         GLenum luz = GL_LIGHT1 + i;
 
         glLightfv(luz, GL_POSITION, pos);
@@ -359,10 +414,10 @@ void DesenhaTroncoConeFeixe(GLfloat x0, GLfloat y0, GLfloat z0,
     glEnd();
 }
 
-// Desenha os 4 feixes cônicos de luz subindo da base em direção ao objeto
+// Desenha os 4 feixes cônicos focais subindo dos cantos da pilastra até a parte de baixo do console
 void DesenhaFeixesSpot(GLfloat x, GLfloat yTopo, GLfloat z) {
     GLfloat yLuz = yTopo + SPOT_BASE_ALTURA + SPOT_LUZ_ALTURA;
-    GLfloat yTopoFeixe = yTopo + 18.0f;
+    GLfloat yTopoFeixe = yTopo + SUPORTE_ALTURA_TOTAL + 0.5f;
     int i;
 
     glDisable(GL_LIGHTING);
@@ -375,11 +430,11 @@ void DesenhaFeixesSpot(GLfloat x, GLfloat yTopo, GLfloat z) {
         GLfloat dz = SPOT_CANTOS[i][1];
         GLfloat x0 = x + dx;
         GLfloat z0 = z + dz;
-        GLfloat x1 = x + dx * 0.20f;
-        GLfloat z1 = z + dz * 0.20f;
+        GLfloat x1 = x + dx * 0.22f;
+        GLfloat z1 = z + dz * 0.22f;
 
-        DesenhaTroncoConeFeixe(x0, yLuz, z0, x1, yTopoFeixe, z1, 1.15f, 5.2f);
-        DesenhaTroncoConeFeixe(x0, yLuz, z0, x1, yTopoFeixe, z1, 0.65f, 2.6f);
+        DesenhaTroncoConeFeixe(x0, yLuz, z0, x1, yTopoFeixe, z1, 1.15f, 3.8f);
+        DesenhaTroncoConeFeixe(x0, yLuz, z0, x1, yTopoFeixe, z1, 0.60f, 1.9f);
     }
 
     glDepthMask(GL_TRUE);
@@ -405,267 +460,136 @@ void DesenhaPilastra(GLfloat x, GLfloat z) {
     DesenhaBasesSpot(x, PILASTRA_ALTURA_TOTAL, z);
 }
 
-void DesenhaBule(GLfloat x, GLfloat yTopoPilastra, GLfloat z,
-                 GLfloat r, GLfloat g, GLfloat b) {
-    GLfloat yCentro = yTopoPilastra + SUPORTE_ALTURA_TOTAL + 0.7875f * TAMANHO_BULE;
+void CarregaModelosConsoles(void) {
+    int i;
+    if (modelosCarregados) return;
 
-    // Suporte em dois degraus entre a pilastra e o bule
+    for (i = 0; i < NUM_CONSOLES; i++) {
+        if (!gltf_load_model(CAMINHOS_CONSOLES[i], &modelosConsoles[i])) {
+            fprintf(stderr, "Erro ao carregar modelo '%s'\n", CAMINHOS_CONSOLES[i]);
+        }
+    }
+    modelosCarregados = 1;
+}
+
+void LiberaModelosConsoles(void) {
+    int i;
+    if (!modelosCarregados) return;
+
+    for (i = 0; i < NUM_CONSOLES; i++) {
+        gltf_free_model(&modelosConsoles[i]);
+    }
+    modelosCarregados = 0;
+}
+
+void DesenhaSuporteConsole(GLfloat x, GLfloat yTopoPilastra, GLfloat z) {
     glPushMatrix();
         glTranslatef(x, yTopoPilastra, z);
-        glColor3f(0.30f, 0.30f, 0.34f);
+        glColor3f(0.28f, 0.28f, 0.32f);
         DesenhaParalelepipedo(SUPORTE_LARGURA, SUPORTE_ALTURA, SUPORTE_LARGURA);
         glTranslatef(0.0f, SUPORTE_ALTURA, 0.0f);
-        glColor3f(0.62f, 0.55f, 0.36f);
+        glColor3f(0.58f, 0.52f, 0.34f);
         DesenhaParalelepipedo(SUPORTE_TOPO_LARGURA, SUPORTE_TOPO_ALTURA, SUPORTE_TOPO_LARGURA);
     glPopMatrix();
-
-    glPushMatrix();
-        glTranslatef(x, yCentro, z);
-        glRotatef(rotacaoBules, 0.0f, 1.0f, 0.0f);
-        glColor3f(r, g, b);
-        glutSolidTeapot(TAMANHO_BULE);
-    glPopMatrix();
 }
 
-// Auxiliares do modelo do PlayStation 1 (unidades em mm, escala aplicada depois)
-static void PS1Bloco(GLfloat cx, GLfloat y, GLfloat cz,
-                     GLfloat l, GLfloat h, GLfloat p,
-                     GLfloat r, GLfloat g, GLfloat b) {
-    glPushMatrix();
-        glTranslatef(cx, y, cz);
-        glColor3f(r, g, b);
-        DesenhaParalelepipedo(l, h, p);
-    glPopMatrix();
-}
+void DesenhaConsoleGLTF(const GltfModel *modelo, GLfloat x, GLfloat yTopoPilastra, GLfloat z) {
+    GLfloat sizeX, sizeY, sizeZ, maxDim, escala;
+    GLfloat cx, cz, minY;
 
-// Cilindro com eixo vertical (Y) e base em y
-static void PS1Cilindro(GLfloat cx, GLfloat y, GLfloat cz,
-                        GLfloat raio, GLfloat h,
-                        GLfloat r, GLfloat g, GLfloat b) {
-    glPushMatrix();
-        glTranslatef(cx, y, cz);
-        glRotatef(-90.0f, 1.0f, 0.0f, 0.0f);
-        glColor3f(r, g, b);
-        {
-            GLUquadric *q = gluNewQuadric();
-            gluCylinder(q, raio, raio, h, 24, 1);
-            glPushMatrix();
-                glRotatef(180.0f, 1.0f, 0.0f, 0.0f);
-                gluDisk(q, 0.0, raio, 24, 1);       // tampa inferior
-            glPopMatrix();
-            glTranslatef(0.0f, 0.0f, h);
-            gluDisk(q, 0.0, raio, 24, 1);           // tampa superior
-            gluDeleteQuadric(q);
-        }
-    glPopMatrix();
-}
+    DesenhaSuporteConsole(x, yTopoPilastra, z);
 
-// PlayStation 1 (SCPH-1001) montado com blocos, cilindros e esferas (mm).
-// Frente do console voltada para +Z. Corpo 270 x ~62 x 188.
-void DesenhaPS1(GLfloat x, GLfloat yTopoPilastra, GLfloat z) {
-    const GLfloat escala = SUPORTE_LARGURA / 270.0f;
-    const GLfloat yBase = 6.0f;           // altura dos pés
-    const GLfloat yCorpo = yBase + 34.0f; // topo do corpo inferior
-    const GLfloat yDeck = yCorpo + 10.0f; // topo do deck superior
-    int i;
+    if (!modelo || !modelo->loaded) return;
 
-    // Suporte da pilastra
-    glPushMatrix();
-        glTranslatef(x, yTopoPilastra, z);
-        glColor3f(0.30f, 0.30f, 0.34f);
-        DesenhaParalelepipedo(SUPORTE_LARGURA + 2.0f, SUPORTE_ALTURA, SUPORTE_LARGURA);
-    glPopMatrix();
+    sizeX = modelo->bbox_max[0] - modelo->bbox_min[0];
+    sizeY = modelo->bbox_max[1] - modelo->bbox_min[1];
+    sizeZ = modelo->bbox_max[2] - modelo->bbox_min[2];
+
+    maxDim = sizeX;
+    if (sizeY > maxDim) maxDim = sizeY;
+    if (sizeZ > maxDim) maxDim = sizeZ;
+    if (maxDim < 1e-6f) maxDim = 1.0f;
+
+    escala = TAMANHO_CONSOLE / maxDim;
+    cx = 0.5f * (modelo->bbox_min[0] + modelo->bbox_max[0]);
+    cz = 0.5f * (modelo->bbox_min[2] + modelo->bbox_max[2]);
+    minY = modelo->bbox_min[1];
 
     glPushMatrix();
-        glTranslatef(x, yTopoPilastra + SUPORTE_ALTURA, z);
+        glTranslatef(x, yTopoPilastra + SUPORTE_ALTURA_TOTAL, z);
         glRotatef(rotacaoBules, 0.0f, 1.0f, 0.0f);
         glScalef(escala, escala, escala);
-
-        // Pés (cilindros)
-        for (i = 0; i < 4; i++) {
-            PS1Cilindro((i & 1) ? 115.0f : -115.0f, 0.0f, (i & 2) ? 72.0f : -72.0f,
-                        9.0f, yBase, 0.15f, 0.15f, 0.17f);
-        }
-
-        // Corpo inferior, friso escuro e deck superior
-        PS1Bloco(0.0f, yBase, 0.0f, 270.0f, 34.0f, 188.0f, 0.66f, 0.66f, 0.68f);
-        PS1Bloco(0.0f, yBase + 22.0f, 0.0f, 272.0f, 2.5f, 190.0f, 0.36f, 0.36f, 0.38f);
-        PS1Bloco(0.0f, yCorpo, 0.0f, 270.0f, 10.0f, 188.0f, 0.72f, 0.72f, 0.74f);
-
-        // Tampa do CD: cilindro grande, anel escuro, domo achatado e eixo central
-        PS1Cilindro(-55.0f, yDeck, 0.0f, 80.0f, 6.0f, 0.70f, 0.70f, 0.72f);
-        PS1Cilindro(-55.0f, yDeck + 6.0f, 0.0f, 76.0f, 1.0f, 0.40f, 0.40f, 0.42f);
-        glPushMatrix();
-            glTranslatef(-55.0f, yDeck + 7.0f, 0.0f);
-            glScalef(1.0f, 0.10f, 1.0f);
-            glColor3f(0.74f, 0.74f, 0.77f);
-            glutSolidSphere(72.0f, 32, 14);
-        glPopMatrix();
-        PS1Cilindro(-55.0f, yDeck + 12.0f, 0.0f, 12.0f, 3.0f, 0.30f, 0.30f, 0.33f);
-        PS1Cilindro(-55.0f, yDeck + 15.0f, 0.0f, 5.0f, 2.0f, 0.60f, 0.60f, 0.63f);
-
-        // Botões superiores em linha na frente-direita: Open, Reset, Power
-        PS1Bloco( 55.0f, yDeck, 60.0f, 32.0f, 7.0f, 26.0f, 0.55f, 0.55f, 0.58f);  // Open
-        PS1Bloco( 92.0f, yDeck, 60.0f, 28.0f, 7.0f, 26.0f, 0.58f, 0.58f, 0.60f);  // Reset
-        PS1Bloco(124.0f - 6.0f, yDeck, 60.0f, 20.0f, 7.0f, 26.0f, 0.50f, 0.50f, 0.53f);  // Power
-
-        // LED verde de energia (esfera) atrás do botão Power
-        glPushMatrix();
-            glTranslatef(118.0f, yDeck + 1.0f, 34.0f);
-            glColor3f(0.1f, 0.9f, 0.2f);
-            glutSolidSphere(4.5f, 12, 12);
-        glPopMatrix();
-
-        // Frestas de ventilação na lateral direita
-        for (i = 0; i < 6; i++) {
-            PS1Bloco(135.0f, yBase + 8.0f, -50.0f + i * 20.0f, 2.0f, 14.0f, 6.0f, 0.18f, 0.18f, 0.20f);
-        }
-
-        // Frente: 2 slots de memory card (alto) e 2 portas de controle (baixo)
-        for (i = 0; i < 2; i++) {
-            PS1Bloco(-95.0f + i * 62.0f, yBase + 22.0f, 94.0f, 48.0f, 9.0f, 3.0f, 0.12f, 0.12f, 0.14f);
-            PS1Bloco(-95.0f + i * 62.0f, yBase + 24.0f, 95.0f, 36.0f, 3.0f, 1.5f, 0.03f, 0.03f, 0.04f);
-            PS1Bloco(-95.0f + i * 62.0f, yBase + 4.0f, 94.0f, 48.0f, 15.0f, 3.0f, 0.12f, 0.12f, 0.14f);
-            PS1Bloco(-95.0f + i * 62.0f, yBase + 6.0f, 95.0f, 38.0f, 9.0f, 1.5f, 0.03f, 0.03f, 0.04f);
-        }
-
-        // Traseira: grade de ventilação
-        for (i = 0; i < 5; i++) {
-            PS1Bloco(-80.0f + i * 40.0f, yBase + 12.0f, -94.0f, 24.0f, 14.0f, 2.0f, 0.15f, 0.15f, 0.17f);
-        }
+        glTranslatef(-cx, -minY, -cz);
+        gltf_draw_model(modelo);
     glPopMatrix();
 }
 
-// Game Boy Advance montado com blocos, cilindros e esferas (unidades em mm).
-// Deitado sobre o suporte, com a tela voltada para cima e a frente em +Z.
-void DesenhaGBA(GLfloat x, GLfloat yTopoPilastra, GLfloat z) {
-    const GLfloat escala = (SUPORTE_LARGURA + 2.0f) / 144.0f;
-    const GLfloat yT = 24.0f;   // altura da face superior
-    int i;
-
-    // Suporte da pilastra
-    glPushMatrix();
-        glTranslatef(x, yTopoPilastra, z);
-        glColor3f(0.30f, 0.30f, 0.34f);
-        DesenhaParalelepipedo(SUPORTE_LARGURA + 2.0f, SUPORTE_ALTURA, SUPORTE_LARGURA);
-    glPopMatrix();
-
-    glPushMatrix();
-        glTranslatef(x, yTopoPilastra + SUPORTE_ALTURA, z);
-        glRotatef(rotacaoBules, 0.0f, 1.0f, 0.0f);
-        glScalef(escala, escala, escala);
-        glTranslatef(0.0f, 0.0f, 5.0f);   // centraliza o cartucho traseiro no eixo de giro
-
-        // Corpo roxo, com empunhaduras arredondadas (cilindros) nas laterais
-        PS1Bloco(0.0f, 0.0f, 0.0f, 144.0f, yT, 82.0f, 0.36f, 0.26f, 0.66f);
-        PS1Cilindro(-72.0f, 0.0f, 0.0f, 12.0f, yT, 0.36f, 0.26f, 0.66f);
-        PS1Cilindro( 72.0f, 0.0f, 0.0f, 12.0f, yT, 0.36f, 0.26f, 0.66f);
-
-        // Moldura escura e tela
-        PS1Bloco(0.0f, yT, -2.0f, 86.0f, 1.5f, 56.0f, 0.12f, 0.12f, 0.15f);
-        PS1Bloco(0.0f, yT + 1.5f, -2.0f, 60.0f, 0.5f, 40.0f, 0.55f, 0.72f, 0.50f);
-
-        // D-pad (cruz de dois blocos + cilindro central)
-        PS1Bloco(-58.0f, yT, 10.0f, 28.0f, 3.0f, 9.0f, 0.15f, 0.15f, 0.18f);
-        PS1Bloco(-58.0f, yT, 10.0f, 9.0f, 3.0f, 28.0f, 0.15f, 0.15f, 0.18f);
-        PS1Cilindro(-58.0f, yT + 3.0f, 10.0f, 3.0f, 0.5f, 0.08f, 0.08f, 0.10f);
-
-        // Botões A e B (cilindros)
-        PS1Cilindro(62.0f, yT, 0.0f, 7.0f, 3.0f, 0.75f, 0.75f, 0.80f);
-        PS1Cilindro(46.0f, yT, 12.0f, 7.0f, 3.0f, 0.75f, 0.75f, 0.80f);
-
-        // Start e Select
-        PS1Bloco(-20.0f, yT, 34.0f, 14.0f, 1.5f, 5.0f, 0.15f, 0.15f, 0.18f);
-        PS1Bloco(  4.0f, yT, 34.0f, 14.0f, 1.5f, 5.0f, 0.15f, 0.15f, 0.18f);
-
-        // Alto-falante (frestas)
-        for (i = 0; i < 4; i++) {
-            PS1Bloco(70.0f + i * 0.0f, yT, 26.0f + i * 5.0f - 5.0f, 14.0f, 0.8f, 1.5f, 0.15f, 0.12f, 0.35f);
-        }
-
-        // LED de energia (esfera vermelha)
-        glPushMatrix();
-            glTranslatef(-44.0f, yT + 0.5f, -22.0f);
-            glColor3f(0.95f, 0.1f, 0.1f);
-            glutSolidSphere(2.5f, 10, 10);
-        glPopMatrix();
-
-        // Botões de ombro L e R na borda de trás
-        PS1Bloco(-56.0f, 4.0f, -43.0f, 30.0f, 14.0f, 4.0f, 0.28f, 0.20f, 0.55f);
-        PS1Bloco( 56.0f, 4.0f, -43.0f, 30.0f, 14.0f, 4.0f, 0.28f, 0.20f, 0.55f);
-
-        // Cartucho encaixado atrás
-        PS1Bloco(0.0f, 4.0f, -47.0f, 50.0f, 16.0f, 8.0f, 0.55f, 0.55f, 0.58f);
-    glPopMatrix();
+void AtualizaFPS(void) {
+    int agora = glutGet(GLUT_ELAPSED_TIME);
+    if (tempoUltimoFPS == 0) {
+        tempoUltimoFPS = agora;
+    }
+    quadrosContados++;
+    if (agora - tempoUltimoFPS >= 250) {
+        char titulo[64];
+        fpsAtual = (GLfloat)quadrosContados * 1000.0f / (GLfloat)(agora - tempoUltimoFPS);
+        quadrosContados = 0;
+        tempoUltimoFPS = agora;
+        snprintf(titulo, sizeof(titulo), "Museu dos Consoles - %.1f FPS", fpsAtual);
+        glutSetWindowTitle(titulo);
+    }
 }
 
-// Super Nintendo montado com blocos, cilindros e esferas (unidades em mm).
-// Frente do console voltada para +Z.
-void DesenhaSNES(GLfloat x, GLfloat yTopoPilastra, GLfloat z) {
-    const GLfloat escala = (SUPORTE_LARGURA + 2.0f) / 220.0f;
-    const GLfloat yBase = 6.0f;
-    const GLfloat yT = yBase + 38.0f;   // face superior
-    int i;
+void DesenhaHUDFPS(void) {
+    char texto[32];
+    const char *c;
+    GLfloat x = 14.0f;
+    GLfloat y = (GLfloat)janelaAltura - 28.0f;
 
-    // Suporte da pilastra
+    snprintf(texto, sizeof(texto), "FPS: %.1f", fpsAtual);
+
+    glMatrixMode(GL_PROJECTION);
     glPushMatrix();
-        glTranslatef(x, yTopoPilastra, z);
-        glColor3f(0.30f, 0.30f, 0.34f);
-        DesenhaParalelepipedo(SUPORTE_LARGURA + 2.0f, SUPORTE_ALTURA, SUPORTE_LARGURA);
-    glPopMatrix();
+    glLoadIdentity();
+    gluOrtho2D(0.0, (GLdouble)janelaLargura, 0.0, (GLdouble)janelaAltura);
 
+    glMatrixMode(GL_MODELVIEW);
     glPushMatrix();
-        glTranslatef(x, yTopoPilastra + SUPORTE_ALTURA, z);
-        glRotatef(rotacaoBules, 0.0f, 1.0f, 0.0f);
-        glScalef(escala, escala, escala);
+    glLoadIdentity();
 
-        // Pés (cilindros)
-        for (i = 0; i < 4; i++) {
-            PS1Cilindro((i & 1) ? 90.0f : -90.0f, 0.0f, (i & 2) ? 65.0f : -65.0f,
-                        8.0f, yBase, 0.15f, 0.15f, 0.17f);
-        }
+    glDisable(GL_LIGHTING);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_TEXTURE_2D);
 
-        // Corpo cinza claro e friso escuro
-        PS1Bloco(0.0f, yBase, 0.0f, 220.0f, 38.0f, 180.0f, 0.78f, 0.78f, 0.80f);
-        PS1Bloco(0.0f, yBase + 8.0f, 0.0f, 222.0f, 3.0f, 182.0f, 0.45f, 0.45f, 0.48f);
+    // Fundo translúcido atrás do contador
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColor4f(0.05f, 0.06f, 0.09f, 0.72f);
+    glBegin(GL_QUADS);
+        glVertex2f(x - 8.0f,  y - 8.0f);
+        glVertex2f(x + 96.0f, y - 8.0f);
+        glVertex2f(x + 96.0f, y + 20.0f);
+        glVertex2f(x - 8.0f,  y + 20.0f);
+    glEnd();
+    glDisable(GL_BLEND);
 
-        // Baia do cartucho: bloco escuro no centro e rebaixo
-        PS1Bloco(0.0f, yT, -25.0f, 100.0f, 8.0f, 90.0f, 0.62f, 0.62f, 0.65f);
-        PS1Bloco(0.0f, yT + 8.0f, -25.0f, 84.0f, 1.0f, 70.0f, 0.12f, 0.12f, 0.14f);
+    glColor3f(0.95f, 0.96f, 0.72f);
+    glRasterPos2f(x, y);
+    for (c = texto; *c != '\0'; c++) {
+        glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, *c);
+    }
 
-        // Cartucho encaixado e etiqueta
-        PS1Bloco(0.0f, yT + 8.0f, -38.0f, 74.0f, 30.0f, 12.0f, 0.50f, 0.50f, 0.53f);
-        PS1Bloco(0.0f, yT + 16.0f, -31.5f, 50.0f, 12.0f, 1.0f, 0.80f, 0.20f, 0.20f);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_LIGHTING);
 
-        // Botões superiores: Power (deslizante), Reset e Eject
-        PS1Bloco(-80.0f, yT, 55.0f, 34.0f, 5.0f, 22.0f, 0.35f, 0.35f, 0.40f);
-        PS1Bloco(-80.0f, yT + 5.0f, 55.0f, 14.0f, 3.0f, 14.0f, 0.20f, 0.20f, 0.23f);
-        PS1Bloco(-30.0f, yT, 55.0f, 30.0f, 5.0f, 22.0f, 0.55f, 0.55f, 0.58f);
-        PS1Bloco( 30.0f, yT, 55.0f, 30.0f, 5.0f, 22.0f, 0.55f, 0.55f, 0.58f);
-
-        // LED vermelho (esfera)
-        glPushMatrix();
-            glTranslatef(-80.0f, yT + 1.0f, 28.0f);
-            glColor3f(0.95f, 0.1f, 0.1f);
-            glutSolidSphere(4.0f, 10, 10);
-        glPopMatrix();
-
-        // Quatro botões coloridos em losango (cilindros)
-        PS1Cilindro(85.0f, yT, 62.0f, 7.0f, 3.0f, 0.85f, 0.15f, 0.15f);
-        PS1Cilindro(70.0f, yT, 47.0f, 7.0f, 3.0f, 0.95f, 0.80f, 0.15f);
-        PS1Cilindro(100.0f, yT, 47.0f, 7.0f, 3.0f, 0.15f, 0.30f, 0.85f);
-        PS1Cilindro(85.0f, yT, 32.0f, 7.0f, 3.0f, 0.15f, 0.70f, 0.25f);
-
-        // Frente: duas portas de controle
-        for (i = 0; i < 2; i++) {
-            PS1Bloco(-45.0f + i * 90.0f, yBase + 8.0f, 90.0f, 54.0f, 20.0f, 3.0f, 0.12f, 0.12f, 0.14f);
-            PS1Bloco(-45.0f + i * 90.0f, yBase + 12.0f, 91.0f, 40.0f, 10.0f, 2.0f, 0.03f, 0.03f, 0.04f);
-        }
     glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
 }
 
 void DesenhaCena(void) {
-    GLfloat posX[3] = {-80.0f, 0.0f, 80.0f};
+    GLfloat posX[NUM_CONSOLES] = {-85.0f, 0.0f, 85.0f};
     GLfloat posZ = -35.0f;
     int i;
 
@@ -679,54 +603,118 @@ void DesenhaCena(void) {
     DefineEstadoSpots(0);
 
     DefineEstadoSpots(1);
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < NUM_CONSOLES; i++) {
         PosicionaSpotsPilastra(posX[i], PILASTRA_ALTURA_TOTAL, posZ);
         DesenhaPilastra(posX[i], posZ);
-        if (i == 0) {
-            DesenhaPS1(posX[i], PILASTRA_ALTURA_TOTAL, posZ);
-        } else if (i == 1) {
-            DesenhaGBA(posX[i], PILASTRA_ALTURA_TOTAL, posZ);
-        } else {
-            DesenhaSNES(posX[i], PILASTRA_ALTURA_TOTAL, posZ);
-        }
+        DesenhaConsoleGLTF(&modelosConsoles[i], posX[i], PILASTRA_ALTURA_TOTAL, posZ);
     }
     DefineEstadoSpots(0);
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < NUM_CONSOLES; i++) {
         DesenhaFeixesSpot(posX[i], PILASTRA_ALTURA_TOTAL, posZ);
     }
+
+    AtualizaFPS();
+    DesenhaHUDFPS();
 
     glutSwapBuffers();
 }
 
-// Animação: gira os consoles continuamente (~60 quadros/s)
+// Loop de atualização cravado em 60 FPS
 void AnimaConsoles(int valor) {
+    int agora = glutGet(GLUT_ELAPSED_TIME);
+    GLfloat dt;
+    int espera;
     (void)valor;
-    rotacaoBules += 1.0f;
+
+    if (tempoUltimoUpdateMs == 0) {
+        tempoUltimoUpdateMs = agora;
+        proximoQuadroMs = (double)agora;
+    }
+
+    dt = (GLfloat)(agora - tempoUltimoUpdateMs) / 1000.0f;
+    if (dt > 0.1f) dt = 0.1f;
+    tempoUltimoUpdateMs = agora;
+
+    rotacaoBules += 60.0f * dt;
     if (rotacaoBules >= 360.0f) rotacaoBules -= 360.0f;
+
     glutPostRedisplay();
-    glutTimerFunc(16, AnimaConsoles, 0);
+
+    proximoQuadroMs += FRAME_MS;
+    espera = (int)ceil(proximoQuadroMs - (double)agora);
+    if (espera < 1) {
+        proximoQuadroMs = (double)agora;
+        espera = 1;
+    }
+    glutTimerFunc((unsigned int)espera, AnimaConsoles, 0);
+}
+
+void AjustaZoomCamera(GLdouble deltaFov) {
+    camFov += deltaFov;
+    if (camFov < 15.0) camFov = 15.0;
+    if (camFov > 90.0) camFov = 90.0;
+    EspecificaParametrosVisualizacao();
+}
+
+void RotacionaCamera(GLdouble deltaYaw, GLdouble deltaPitch) {
+    camYaw += deltaYaw;
+    camPitch += deltaPitch;
+    if (camPitch > 85.0) camPitch = 85.0;
+    if (camPitch < -85.0) camPitch = -85.0;
 }
 
 void GerenciaTeclado(unsigned char key, int x, int y) {
+    const GLdouble passo = 8.0;
+    GLdouble dx, dy, dz;
+    GLdouble radYaw = camYaw * M_PI / 180.0;
+    GLdouble dirDireitaX = -sin(radYaw);
+    GLdouble dirDireitaZ =  cos(radYaw);
     (void)x;
     (void)y;
+
+    CalculaDirecaoCamera(&dx, &dy, &dz);
 
     switch (key) {
         case 'w':
         case 'W':
-            obsZ -= 10.0;
+            obsX += dx * passo;
+            obsY += dy * passo;
+            obsZ += dz * passo;
             break;
         case 's':
         case 'S':
-            obsZ += 10.0;
+            obsX -= dx * passo;
+            obsY -= dy * passo;
+            obsZ -= dz * passo;
             break;
         case 'a':
         case 'A':
-            obsX -= 10.0;
+            obsX -= dirDireitaX * passo;
+            obsZ -= dirDireitaZ * passo;
             break;
         case 'd':
         case 'D':
-            obsX += 10.0;
+            obsX += dirDireitaX * passo;
+            obsZ += dirDireitaZ * passo;
+            break;
+        case 'e':
+        case 'E':
+        case ' ':
+            obsY += passo;
+            break;
+        case 'q':
+        case 'Q':
+        case 'c':
+        case 'C':
+            obsY -= passo;
+            break;
+        case '+':
+        case '=':
+            AjustaZoomCamera(-3.0);
+            break;
+        case '-':
+        case '_':
+            AjustaZoomCamera(3.0);
             break;
         case 'r':
         case 'R':
@@ -738,34 +726,62 @@ void GerenciaTeclado(unsigned char key, int x, int y) {
         case 27: // ESC
             exit(0);
     }
-    glutPostRedisplay();
 }
 
 void teclasEspeciais(int key, int x, int y) {
+    const GLdouble passoRot = 3.0;
     (void)x;
     (void)y;
 
     switch (key) {
         case GLUT_KEY_LEFT:
-            obsX -= 10.0;
+            RotacionaCamera(-passoRot, 0.0);
             break;
         case GLUT_KEY_RIGHT:
-            obsX += 10.0;
+            RotacionaCamera(passoRot, 0.0);
             break;
         case GLUT_KEY_UP:
-            obsY += 10.0;
+            RotacionaCamera(0.0, passoRot);
             break;
         case GLUT_KEY_DOWN:
-            obsY -= 10.0;
+            RotacionaCamera(0.0, -passoRot);
             break;
+        case GLUT_KEY_PAGE_UP:
         case GLUT_KEY_HOME:
-            obsZ += 10.0;
+            AjustaZoomCamera(-3.0);
             break;
+        case GLUT_KEY_PAGE_DOWN:
         case GLUT_KEY_END:
-            obsZ -= 10.0;
+            AjustaZoomCamera(3.0);
             break;
     }
-    glutPostRedisplay();
+}
+
+void GerenciaMouse(int button, int state, int x, int y) {
+    if (button == GLUT_LEFT_BUTTON) {
+        if (state == GLUT_DOWN) {
+            mouseArrastando = 1;
+            mouseUltX = x;
+            mouseUltY = y;
+        } else {
+            mouseArrastando = 0;
+        }
+    } else if (button == 3 && state == GLUT_DOWN) { // Scroll para cima (zoom in)
+        AjustaZoomCamera(-3.0);
+    } else if (button == 4 && state == GLUT_DOWN) { // Scroll para baixo (zoom out)
+        AjustaZoomCamera(3.0);
+    }
+}
+
+void GerenciaMovimentoMouse(int x, int y) {
+    if (!mouseArrastando) return;
+    {
+        int dx = x - mouseUltX;
+        int dy = y - mouseUltY;
+        mouseUltX = x;
+        mouseUltY = y;
+        RotacionaCamera(dx * 0.25, -dy * 0.25);
+    }
 }
 
 int main(int argc, char** argv) {
@@ -778,10 +794,14 @@ int main(int argc, char** argv) {
     glutDisplayFunc(DesenhaCena);
     glutReshapeFunc(Redimensiona);
     glutKeyboardFunc(GerenciaTeclado);
-    glutTimerFunc(16, AnimaConsoles, 0);
     glutSpecialFunc(teclasEspeciais);
+    glutMouseFunc(GerenciaMouse);
+    glutMotionFunc(GerenciaMovimentoMouse);
+    glutTimerFunc(16, AnimaConsoles, 0);
 
     Inicializa();
+    CarregaModelosConsoles();
+    atexit(LiberaModelosConsoles);
     glutMainLoop();
 
     return 0;
