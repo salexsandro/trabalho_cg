@@ -522,16 +522,6 @@
       "type": "SCALAR"
     }
   ],
-  "asset": {
-    "extras": {
-      "author": "sepett (https://sketchfab.com/sepett)",
-      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
-      "source": "https://sketchfab.com/3d-models/nintendo-switch-concept-coda-bootcamp-bbc11bd6dba44e64bb9ce7bc7f022fdb",
-      "title": "Nintendo Switch concept. Coda bootcamp"
-    },
-    "generator": "Sketchfab-16.29.0",
-    "version": "2.0"
-  },
   "bufferViews": [
     {
       "buffer": 0,
@@ -735,7 +725,7 @@
         0.0,
         1.0
       ],
-      "name": "Sketchfab_model"
+      "name": "Model"
     },
     {
       "children": [
@@ -981,7 +971,7 @@
   "scene": 0,
   "scenes": [
     {
-      "name": "Sketchfab_Scene",
+      "name": "Geral Scene",
       "nodes": [
         0
       ]
